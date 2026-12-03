@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         Archive Site Rescue
 // @namespace    https://github.com/kevinmalone33
-// @version      1.0
+// @version      1.1
 // @description  Detects 404s and other dead pages and offers a one-click Wayback Machine redirect
 // @author       kevinmalone33
 // @match        *://*/*
+// @noframes
 // @grant        none
 // @run-at       document-idle
 // ==/UserScript==
@@ -27,7 +28,8 @@
 
         for (let i = 0; i < SKIP_DOMAINS.length; ++i)
         {
-            if (hostname.includes(SKIP_DOMAINS[i].toLowerCase()))
+            const domain = SKIP_DOMAINS[i].toLowerCase();
+            if (hostname === domain || hostname.endsWith("." + domain))
             {
                 return true;
             }
@@ -45,6 +47,9 @@
             const entry = entries[0];
             const status = entry.responseStatus;
 
+            // note: some browsers do not expose responseStatus
+            // (firefox < 129, safari), so on those the status-code
+            // check never fires and only the title check applies
             if (typeof status !== "number" || status === 0) return -1;
 
             return status;
@@ -59,7 +64,7 @@
     {
         const title = window.document.title || "";
 
-        const signs_of_death = /not\s+found|page\s+not\s+found|does\s+not\s+exist|no\s+such\s+page|not\s+available|404|410/i;
+        const signs_of_death = /not\s+found|page\s+not\s+found|does\s+not\s+exist|no\s+such\s+page|\b404\b|\b410\b/i;
         if (signs_of_death.test(title)) return true;
 
         return false;
@@ -68,7 +73,7 @@
     function construct_overlay()
     {
         const url = window.location.href;
-        const archive_url = ARCHIVE_BASE_URL + encodeURI(url);
+        const archive_url = ARCHIVE_BASE_URL + encodeURIComponent(url);
 
         const overlay = document.createElement("div");
         overlay.id = OVERLAY_ID;
@@ -133,13 +138,15 @@
     {
         if (should_skip_domain()) return 0;
 
+        if (document.body == null) return 0;
+
         const existing_overlay_element = document.getElementById(OVERLAY_ID);
         if (existing_overlay_element) existing_overlay_element.remove();
 
         const site_status = get_site_status();
         const looks_dead = determine_looks_dead();
 
-        if (looks_dead == false && (site_status < 0 || site_status != 404 || site_status != 410)) return 0;
+        if (looks_dead == false && site_status != 404 && site_status != 410) return 0;
 
         construct_overlay();
 
